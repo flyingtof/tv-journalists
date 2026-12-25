@@ -84,7 +84,9 @@ public class JournalistApplicationService
 
     @Override
     public void delete(UUID id) {
-        getById(id);
+        if (!journalistRepository.existsById(id)) {
+            throw new JournalistNotFoundException(id);
+        }
         interactionLogRepository.deleteByJournalistId(id);
         journalistRepository.deleteById(id);
     }
