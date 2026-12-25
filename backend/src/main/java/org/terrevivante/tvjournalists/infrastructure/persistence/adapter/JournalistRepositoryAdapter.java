@@ -167,7 +167,15 @@ public class JournalistRepositoryAdapter implements JournalistRepository {
 
     @Override
     public void deleteById(UUID id) {
-        journalistRepo.deleteById(id);
+        journalistRepo.deleteActivityThemesByJournalistId(id);
+        journalistRepo.deleteActivitiesByJournalistId(id);
+        journalistRepo.deleteJournalistById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsById(UUID id) {
+        return journalistRepo.existsById(id);
     }
 
     private static Sort toSpringSort(List<SortOrder> sortOrders) {

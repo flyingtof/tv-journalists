@@ -138,7 +138,7 @@ class JournalistApplicationServiceTest {
     @Test
     void shouldDeleteJournalistAndLinkedInteractions() {
         UUID journalistId = UUID.randomUUID();
-        when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(existingJournalist(journalistId)));
+        when(journalistRepository.existsById(journalistId)).thenReturn(true);
 
         service.delete(journalistId);
 
@@ -172,7 +172,7 @@ class JournalistApplicationServiceTest {
     @Test
     void delete_throwsJournalistNotFoundExceptionWhenJournalistMissing() {
         UUID id = UUID.randomUUID();
-        when(journalistRepository.findById(id)).thenReturn(Optional.empty());
+        when(journalistRepository.existsById(id)).thenReturn(false);
 
         assertThatThrownBy(() -> service.delete(id))
             .isInstanceOf(JournalistNotFoundException.class);

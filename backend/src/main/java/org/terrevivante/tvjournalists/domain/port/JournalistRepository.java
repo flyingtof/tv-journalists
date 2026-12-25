@@ -15,5 +15,7 @@ public interface JournalistRepository {
     Journalist save(Journalist journalist);
     Optional<Journalist> findById(UUID id);
     void deleteById(UUID id);
+
+    boolean existsById(UUID id);
     PageResult<Journalist> search(JournalistSearchCriteria criteria, PageRequest pageRequest);
 }
