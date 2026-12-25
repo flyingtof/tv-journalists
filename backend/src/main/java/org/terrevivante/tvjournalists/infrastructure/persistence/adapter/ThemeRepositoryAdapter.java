@@ -8,6 +8,7 @@ import org.terrevivante.tvjournalists.infrastructure.persistence.entity.ThemeEnt
 import org.terrevivante.tvjournalists.infrastructure.persistence.mapper.PersistenceJournalistMapper;
 import org.terrevivante.tvjournalists.infrastructure.persistence.springdata.SpringDataThemeRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,12 @@ public class ThemeRepositoryAdapter implements ThemeRepository {
     @Transactional(readOnly = true)
     public Optional<Theme> findById(UUID id) {
         return repo.findById(id).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Theme> findAllById(Collection<UUID> ids) {
+        return repo.findAllById(ids).stream().map(mapper::toDomain).toList();
     }
 
     @Override

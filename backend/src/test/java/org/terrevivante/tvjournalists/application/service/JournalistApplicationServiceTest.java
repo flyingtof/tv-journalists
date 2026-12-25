@@ -11,6 +11,7 @@ import org.terrevivante.tvjournalists.application.validation.ApplicationValidato
 import org.terrevivante.tvjournalists.domain.model.Journalist;
 import org.terrevivante.tvjournalists.domain.model.Media;
 import org.terrevivante.tvjournalists.domain.model.MediaType;
+import org.terrevivante.tvjournalists.domain.model.Theme;
 import org.terrevivante.tvjournalists.domain.port.InteractionLogRepository;
 import org.terrevivante.tvjournalists.domain.port.JournalistRepository;
 import org.terrevivante.tvjournalists.domain.port.MediaRepository;
@@ -24,6 +25,7 @@ import org.terrevivante.tvjournalists.application.exception.ThemeNotFoundExcepti
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class JournalistApplicationServiceTest {
@@ -93,13 +96,39 @@ class JournalistApplicationServiceTest {
             "Bob", "Brown", "bob@example.com", null,
             List.of(new JournalistActivityUpsertCommand(null, MEDIA_ID, null, null, List.of()))
         );
-        when(mediaRepository.findById(MEDIA_ID)).thenReturn(Optional.of(SOME_MEDIA));
+        when(mediaRepository.findAllById(Set.of(MEDIA_ID))).thenReturn(List.of(SOME_MEDIA));
         when(journalistRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         Journalist result = service.create(command);
 
         assertThat(result.activities()).hasSize(1);
         assertThat(result.activities().get(0).media()).isEqualTo(SOME_MEDIA);
+    }
+
+    @Test
+    void shouldLoadReferencedMediaAndThemesInOneCallEach() {
+        UUID otherMediaId = UUID.randomUUID();
+        Media otherMedia = new Media(otherMediaId, "Radio1", MediaType.RADIO, null);
+        Theme theme = new Theme(UUID.randomUUID(), "Climat");
+        CreateJournalistCommand command = new CreateJournalistCommand(
+            "Bob", "Brown", null, null,
+            List.of(
+                new JournalistActivityUpsertCommand(null, MEDIA_ID, null, null, List.of(theme.id())),
+                new JournalistActivityUpsertCommand(null, otherMediaId, null, null, List.of(theme.id()))
+            )
+        );
+        when(mediaRepository.findAllById(Set.of(MEDIA_ID, otherMediaId))).thenReturn(List.of(SOME_MEDIA, otherMedia));
+        when(themeRepository.findAllById(Set.of(theme.id()))).thenReturn(List.of(theme));
+        when(journalistRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Journalist result = service.create(command);
+
+        assertThat(result.activities()).extracting(activity -> activity.media().id())
+            .containsExactly(MEDIA_ID, otherMediaId);
+        assertThat(result.activities()).allSatisfy(activity -> assertThat(activity.themes()).containsExactly(theme));
+        verify(mediaRepository).findAllById(Set.of(MEDIA_ID, otherMediaId));
+        verify(themeRepository).findAllById(Set.of(theme.id()));
+        verifyNoMoreInteractions(mediaRepository, themeRepository);
     }
 
     @Test
@@ -151,7 +180,7 @@ class JournalistApplicationServiceTest {
         UUID journalistId = UUID.randomUUID();
         when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(existingJournalist(journalistId)));
         when(journalistRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(mediaRepository.findById(MEDIA_ID)).thenReturn(Optional.of(SOME_MEDIA));
+        when(mediaRepository.findAllById(Set.of(MEDIA_ID))).thenReturn(List.of(SOME_MEDIA));
 
         Journalist result = service.update(updateCommand(journalistId));
 
@@ -186,7 +215,7 @@ class JournalistApplicationServiceTest {
             "Bob", "Brown", null, null,
             List.of(new JournalistActivityUpsertCommand(null, unknownMediaId, null, null, List.of()))
         );
-        when(mediaRepository.findById(unknownMediaId)).thenReturn(Optional.empty());
+        when(mediaRepository.findAllById(Set.of(unknownMediaId))).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.create(command))
             .isInstanceOf(MediaNotFoundException.class);
@@ -200,8 +229,8 @@ class JournalistApplicationServiceTest {
             "Bob", "Brown", null, null,
             List.of(new JournalistActivityUpsertCommand(null, MEDIA_ID, null, null, List.of(unknownThemeId)))
         );
-        when(mediaRepository.findById(MEDIA_ID)).thenReturn(Optional.of(SOME_MEDIA));
-        when(themeRepository.findById(unknownThemeId)).thenReturn(Optional.empty());
+        when(mediaRepository.findAllById(Set.of(MEDIA_ID))).thenReturn(List.of(SOME_MEDIA));
+        when(themeRepository.findAllById(Set.of(unknownThemeId))).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.create(command))
             .isInstanceOf(ThemeNotFoundException.class);
@@ -213,7 +242,7 @@ class JournalistApplicationServiceTest {
         UUID journalistId = UUID.randomUUID();
         UUID unknownMediaId = UUID.randomUUID();
         when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(existingJournalist(journalistId)));
-        when(mediaRepository.findById(unknownMediaId)).thenReturn(Optional.empty());
+        when(mediaRepository.findAllById(Set.of(unknownMediaId))).thenReturn(List.of());
 
         UpdateJournalistCommand command = new UpdateJournalistCommand(
             journalistId, "Alice", "Martin", null, null,
@@ -229,8 +258,8 @@ class JournalistApplicationServiceTest {
         UUID journalistId = UUID.randomUUID();
         UUID unknownThemeId = UUID.randomUUID();
         when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(existingJournalist(journalistId)));
-        when(mediaRepository.findById(MEDIA_ID)).thenReturn(Optional.of(SOME_MEDIA));
-        when(themeRepository.findById(unknownThemeId)).thenReturn(Optional.empty());
+        when(mediaRepository.findAllById(Set.of(MEDIA_ID))).thenReturn(List.of(SOME_MEDIA));
+        when(themeRepository.findAllById(Set.of(unknownThemeId))).thenReturn(List.of());
 
         UpdateJournalistCommand command = new UpdateJournalistCommand(
             journalistId, "Alice", "Martin", null, null,

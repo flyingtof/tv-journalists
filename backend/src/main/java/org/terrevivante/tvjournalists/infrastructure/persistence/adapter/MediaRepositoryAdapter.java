@@ -7,6 +7,7 @@ import org.terrevivante.tvjournalists.domain.port.MediaRepository;
 import org.terrevivante.tvjournalists.infrastructure.persistence.mapper.PersistenceJournalistMapper;
 import org.terrevivante.tvjournalists.infrastructure.persistence.springdata.SpringDataMediaRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,5 +32,10 @@ public class MediaRepositoryAdapter implements MediaRepository {
     @Override
     public Optional<Media> findById(UUID id) {
         return repo.findById(id).map(mapper::toDomain);
+    }
+
+    @Override
+    public List<Media> findAllById(Collection<UUID> ids) {
+        return repo.findAllById(ids).stream().map(mapper::toDomain).toList();
     }
 }
