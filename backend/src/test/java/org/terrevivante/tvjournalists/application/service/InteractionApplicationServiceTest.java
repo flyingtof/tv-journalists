@@ -8,18 +8,13 @@ import org.terrevivante.tvjournalists.application.exception.ActivityNotFoundExce
 import org.terrevivante.tvjournalists.application.exception.ActivityNotOwnedByJournalistException;
 import org.terrevivante.tvjournalists.application.exception.JournalistNotFoundException;
 import org.terrevivante.tvjournalists.application.validation.ApplicationValidator;
-import org.terrevivante.tvjournalists.domain.model.Activity;
 import org.terrevivante.tvjournalists.domain.model.InteractionLog;
-import org.terrevivante.tvjournalists.domain.model.Journalist;
-import org.terrevivante.tvjournalists.domain.model.Media;
-import org.terrevivante.tvjournalists.domain.model.MediaType;
 import org.terrevivante.tvjournalists.domain.port.ActivityRepository;
 import org.terrevivante.tvjournalists.domain.port.InteractionLogRepository;
 import org.terrevivante.tvjournalists.domain.port.JournalistRepository;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,9 +43,7 @@ class InteractionApplicationServiceTest {
     @Test
     void shouldLogInteractionForExistingJournalist() {
         UUID journalistId = UUID.randomUUID();
-        Journalist journalist = new Journalist(journalistId, "Alice", "Green", null, null,
-            OffsetDateTime.now(), OffsetDateTime.now(), List.of());
-        when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(journalist));
+        when(journalistRepository.existsById(journalistId)).thenReturn(true);
 
         LogInteractionCommand command = new LogInteractionCommand(
             journalistId, null, LocalDate.now(), "Press conference attended", null);
@@ -80,7 +73,7 @@ class InteractionApplicationServiceTest {
     @Test
     void shouldThrowNotFoundExceptionWhenLoggingForUnknownJournalist() {
         UUID journalistId = UUID.randomUUID();
-        when(journalistRepository.findById(journalistId)).thenReturn(Optional.empty());
+        when(journalistRepository.existsById(journalistId)).thenReturn(false);
 
         LogInteractionCommand command = new LogInteractionCommand(
             journalistId, null, LocalDate.now(), "Some event", null);
@@ -94,10 +87,8 @@ class InteractionApplicationServiceTest {
     void shouldThrowActivityNotFoundExceptionWhenActivityIdProvidedButUnknown() {
         UUID journalistId = UUID.randomUUID();
         UUID activityId = UUID.randomUUID();
-        Journalist journalist = new Journalist(journalistId, "Alice", "Green", null, null,
-            OffsetDateTime.now(), OffsetDateTime.now(), List.of());
-        when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(journalist));
-        when(activityRepository.findById(activityId)).thenReturn(Optional.empty());
+        when(journalistRepository.existsById(journalistId)).thenReturn(true);
+        when(activityRepository.findJournalistIdById(activityId)).thenReturn(Optional.empty());
 
         LogInteractionCommand command = new LogInteractionCommand(
             journalistId, activityId, LocalDate.now(), "Interview at office", null);
@@ -111,12 +102,8 @@ class InteractionApplicationServiceTest {
     void shouldLogInteractionWhenActivityIdExistsAndJournalistExists() {
         UUID journalistId = UUID.randomUUID();
         UUID activityId = UUID.randomUUID();
-        Journalist journalist = new Journalist(journalistId, "Alice", "Green", null, null,
-            OffsetDateTime.now(), OffsetDateTime.now(), List.of());
-        Media media = new Media(UUID.randomUUID(), "Le Monde", MediaType.PRESS, null);
-        Activity activity = new Activity(activityId, journalistId, media, "Reporter", null, null, List.of());
-        when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(journalist));
-        when(activityRepository.findById(activityId)).thenReturn(Optional.of(activity));
+        when(journalistRepository.existsById(journalistId)).thenReturn(true);
+        when(activityRepository.findJournalistIdById(activityId)).thenReturn(Optional.of(journalistId));
 
         InteractionLog saved = new InteractionLog(UUID.randomUUID(), journalistId, activityId,
             LocalDate.now(), "Interview at office", null, OffsetDateTime.now());
@@ -135,12 +122,8 @@ class InteractionApplicationServiceTest {
         UUID journalistId = UUID.randomUUID();
         UUID otherJournalistId = UUID.randomUUID();
         UUID activityId = UUID.randomUUID();
-        Journalist journalist = new Journalist(journalistId, "Alice", "Green", null, null,
-            OffsetDateTime.now(), OffsetDateTime.now(), List.of());
-        Media media = new Media(UUID.randomUUID(), "Le Monde", MediaType.PRESS, null);
-        Activity activityOwnedByOther = new Activity(activityId, otherJournalistId, media, "Reporter", null, null, List.of());
-        when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(journalist));
-        when(activityRepository.findById(activityId)).thenReturn(Optional.of(activityOwnedByOther));
+        when(journalistRepository.existsById(journalistId)).thenReturn(true);
+        when(activityRepository.findJournalistIdById(activityId)).thenReturn(Optional.of(otherJournalistId));
 
         LogInteractionCommand command = new LogInteractionCommand(
             journalistId, activityId, LocalDate.now(), "Cross-journalist attempt", null);

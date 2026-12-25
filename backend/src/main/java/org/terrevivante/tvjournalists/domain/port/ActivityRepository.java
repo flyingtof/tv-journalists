@@ -11,4 +11,7 @@ import java.util.UUID;
 public interface ActivityRepository {
     Activity save(Activity activity);
     Optional<Activity> findById(UUID id);
+
+    /** Id of the journalist owning the activity, without loading the activity itself. */
+    Optional<UUID> findJournalistIdById(UUID activityId);
 }
