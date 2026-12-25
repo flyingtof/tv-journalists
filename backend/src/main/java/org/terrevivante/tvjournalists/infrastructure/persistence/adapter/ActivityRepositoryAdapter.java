@@ -51,6 +51,12 @@ public class ActivityRepositoryAdapter implements ActivityRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> findJournalistIdById(UUID activityId) {
+        return activityRepo.findJournalistIdById(activityId);
+    }
+
+    @Override
     public Activity save(Activity activity) {
         ActivityEntity entity = activity.id() == null
             ? new ActivityEntity()

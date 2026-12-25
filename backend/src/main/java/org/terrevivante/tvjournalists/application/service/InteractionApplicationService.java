@@ -12,6 +12,7 @@ import org.terrevivante.tvjournalists.domain.port.InteractionLogRepository;
 import org.terrevivante.tvjournalists.domain.port.JournalistRepository;
 
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 public class InteractionApplicationService implements LogInteractionUseCase {
 
@@ -33,13 +34,14 @@ public class InteractionApplicationService implements LogInteractionUseCase {
     @Override
     public InteractionLog log(LogInteractionCommand command) {
         applicationValidator.validate(command);
-        journalistRepository.findById(command.journalistId())
-            .orElseThrow(() -> new JournalistNotFoundException(command.journalistId()));
+        if (!journalistRepository.existsById(command.journalistId())) {
+            throw new JournalistNotFoundException(command.journalistId());
+        }
 
         if (command.activityId() != null) {
-            var activity = activityRepository.findById(command.activityId())
+            UUID ownerId = activityRepository.findJournalistIdById(command.activityId())
                 .orElseThrow(() -> new ActivityNotFoundException(command.activityId()));
-            if (!command.journalistId().equals(activity.journalistId())) {
+            if (!command.journalistId().equals(ownerId)) {
                 throw new ActivityNotOwnedByJournalistException(command.activityId(), command.journalistId());
             }
         }
