@@ -26,7 +26,7 @@ A relations management application for Terre Vivante to manage journalists and i
 - Docker & Docker Compose
 - JDK 21
 - Maven 3.9+
-- Node.js 20+
+- Node.js 24+
 
 ### Database & Security
 Start the PostgreSQL database:
