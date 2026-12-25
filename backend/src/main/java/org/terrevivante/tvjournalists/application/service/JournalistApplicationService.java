@@ -25,7 +25,11 @@ import org.terrevivante.tvjournalists.domain.query.PageRequest;
 import org.terrevivante.tvjournalists.domain.query.PageResult;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public class JournalistApplicationService
     implements CreateJournalistUseCase, UpdateJournalistUseCase, DeleteJournalistUseCase,
@@ -104,14 +108,36 @@ public class JournalistApplicationService
 
     private List<Activity> resolveActivities(UUID journalistId, List<JournalistActivityUpsertCommand> activities) {
         if (activities == null || activities.isEmpty()) return List.of();
+        // Load every referenced media and theme in two queries, whatever the number of activities.
+        Set<UUID> mediaIds = activities.stream()
+            .map(JournalistActivityUpsertCommand::mediaId)
+            .collect(Collectors.toSet());
+        Set<UUID> themeIds = activities.stream()
+            .flatMap(cmd -> cmd.themeIds().stream())
+            .collect(Collectors.toSet());
+        Map<UUID, Media> mediaById = mediaRepository.findAllById(mediaIds).stream()
+            .collect(Collectors.toMap(Media::id, Function.identity()));
+        // Report the first unknown id in request order, as the activities are checked in that order.
+        activities.stream().map(JournalistActivityUpsertCommand::mediaId)
+            .filter(id -> !mediaById.containsKey(id))
+            .findFirst()
+            .ifPresent(id -> {
+                throw new MediaNotFoundException(id);
+            });
+        Map<UUID, Theme> themeById = themeIds.isEmpty()
+            ? Map.of()
+            : themeRepository.findAllById(themeIds).stream()
+                .collect(Collectors.toMap(Theme::id, Function.identity()));
+        activities.stream().flatMap(cmd -> cmd.themeIds().stream())
+            .filter(id -> !themeById.containsKey(id))
+            .findFirst()
+            .ifPresent(id -> {
+                throw new ThemeNotFoundException(id);
+            });
         return activities.stream()
             .map(cmd -> {
-                Media media = mediaRepository.findById(cmd.mediaId())
-                    .orElseThrow(() -> new MediaNotFoundException(cmd.mediaId()));
-                List<Theme> themes = cmd.themeIds().stream()
-                    .map(themeId -> themeRepository.findById(themeId)
-                        .orElseThrow(() -> new ThemeNotFoundException(themeId)))
-                    .toList();
+                Media media = mediaById.get(cmd.mediaId());
+                List<Theme> themes = cmd.themeIds().stream().map(themeById::get).toList();
                 return new Activity(
                     cmd.id(),
                     journalistId,
