@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.terrevivante.tvjournalists.api.dto.ApiError;
 import org.terrevivante.tvjournalists.api.dto.ValidationErrorResponse;
+import org.terrevivante.tvjournalists.application.exception.ActivityHasInteractionsException;
 import org.terrevivante.tvjournalists.application.exception.ActivityNotFoundException;
 import org.terrevivante.tvjournalists.application.exception.ActivityNotOwnedByJournalistException;
 import org.terrevivante.tvjournalists.application.exception.JournalistNotFoundException;
@@ -69,6 +70,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ActivityNotOwnedByJournalistException.class)
     public ResponseEntity<Void> handleActivityNotOwnedByJournalist(ActivityNotOwnedByJournalistException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).build();
+    }
+
+    @ExceptionHandler(ActivityHasInteractionsException.class)
+    public ResponseEntity<ApiError> handleActivityHasInteractions(ActivityHasInteractionsException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(
+            HttpStatus.CONFLICT.value(), exception.getMessage(), "ACTIVITY_HAS_INTERACTIONS"));
     }
 
     @ExceptionHandler(UserAlreadyExistsException.class)
