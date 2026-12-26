@@ -32,7 +32,8 @@
   transition: background-color 0.15s;
 }
 
-.autocomplete-suggestion:hover {
+.autocomplete-suggestion:hover,
+.autocomplete-suggestion-active {
   background-color: #f3f4f6;
 }
 
