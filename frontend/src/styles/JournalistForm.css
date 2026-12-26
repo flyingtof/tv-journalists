@@ -326,3 +326,9 @@
     width: 100%;
   }
 }
+
+.journalist-form-field-error {
+  margin: 4px 0 0;
+  color: #b91c1c;
+  font-size: 14px;
+}

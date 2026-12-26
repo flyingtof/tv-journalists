@@ -477,4 +477,72 @@ describe('JournalistForm', () => {
       expect(callArgs.activities[0].mediaId).toEqual('media-1');
     });
   });
+
+  describe('Media text that does not match the selected media', () => {
+    const mediaOptions: LookupOption[] = [
+      { id: 'media-1', name: 'Arte' },
+      { id: 'media-2', name: 'TF1' },
+    ];
+
+    const renderWithArte = () => {
+      const onSubmit = vi.fn();
+      render(
+        <I18nProvider>
+          <JournalistForm
+            onSubmit={onSubmit}
+            mediaOptions={mediaOptions}
+            initialData={{
+              firstName: 'Jane',
+              lastName: 'Doe',
+              activities: [{ id: 'activity-1', mediaId: 'media-1', themeIds: [] }],
+            }}
+          />
+        </I18nProvider>
+      );
+      return onSubmit;
+    };
+
+    const typeMediaAndSubmit = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Média 1'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Sauver' }));
+    };
+
+    it('submits the media whose name was typed in full', () => {
+      const onSubmit = renderWithArte();
+
+      typeMediaAndSubmit(' tf1 ');
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ activities: [expect.objectContaining({ id: 'activity-1', mediaId: 'media-2' })] }),
+      );
+    });
+
+    it.each(['Inconnu', ''])('refuses to submit when the media text is "%s"', (value) => {
+      const onSubmit = renderWithArte();
+
+      typeMediaAndSubmit(value);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent('Sélectionnez un média dans la liste.');
+      expect(screen.getByLabelText('Média 1')).toHaveFocus();
+    });
+
+    it('refuses to drop a new activity whose media was typed but not recognised', () => {
+      const onSubmit = vi.fn();
+      render(
+        <I18nProvider>
+          <JournalistForm
+            onSubmit={onSubmit}
+            mediaOptions={mediaOptions}
+            initialData={{ firstName: 'Jane', lastName: 'Doe', activities: [] }}
+          />
+        </I18nProvider>
+      );
+
+      typeMediaAndSubmit('Inconnu');
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+  });
 });
