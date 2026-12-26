@@ -8,6 +8,8 @@ import org.terrevivante.tvjournalists.application.readmodel.JournalistListItemVi
 import org.terrevivante.tvjournalists.application.usecase.DeleteJournalistUseCase;
 import org.terrevivante.tvjournalists.application.usecase.CreateJournalistUseCase;
 import org.terrevivante.tvjournalists.application.usecase.GetJournalistProfileUseCase;
+import org.terrevivante.tvjournalists.application.usecase.GetCurrentUserUseCase;
+import org.terrevivante.tvjournalists.application.usecase.ListInteractionsUseCase;
 import org.terrevivante.tvjournalists.application.usecase.LogInteractionUseCase;
 import org.terrevivante.tvjournalists.application.usecase.SearchJournalistListUseCase;
 import org.terrevivante.tvjournalists.application.usecase.UpdateJournalistUseCase;
@@ -42,7 +44,8 @@ class JournalistControllerTest {
     private final JournalistMapper journalistMapper = mock(JournalistMapper.class);
     private final JournalistController controller = new JournalistController(
             createJournalistUseCase, updateJournalistUseCase, deleteJournalistUseCase,
-            getJournalistUseCase, searchJournalistsUseCase, logInteractionUseCase, journalistMapper);
+            getJournalistUseCase, searchJournalistsUseCase, logInteractionUseCase,
+            mock(ListInteractionsUseCase.class), mock(GetCurrentUserUseCase.class), journalistMapper);
 
     @Test
     void searchJournalists_mapsExplicitPageAndSizeToPageRequest() {

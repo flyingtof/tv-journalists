@@ -3,6 +3,7 @@ package org.terrevivante.tvjournalists.api.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.terrevivante.tvjournalists.api.dto.InteractionCreateDTO;
 import org.terrevivante.tvjournalists.api.dto.InteractionDTO;
+import org.terrevivante.tvjournalists.api.dto.InteractionHistoryItemDTO;
 import org.terrevivante.tvjournalists.api.dto.JournalistCreateDTO;
 import org.terrevivante.tvjournalists.api.dto.JournalistListItemDTO;
 import org.terrevivante.tvjournalists.api.dto.JournalistProfileDTO;
@@ -24,6 +26,8 @@ import org.terrevivante.tvjournalists.application.readmodel.JournalistProfileVie
 import org.terrevivante.tvjournalists.application.usecase.CreateJournalistUseCase;
 import org.terrevivante.tvjournalists.application.usecase.DeleteJournalistUseCase;
 import org.terrevivante.tvjournalists.application.usecase.GetJournalistProfileUseCase;
+import org.terrevivante.tvjournalists.application.usecase.GetCurrentUserUseCase;
+import org.terrevivante.tvjournalists.application.usecase.ListInteractionsUseCase;
 import org.terrevivante.tvjournalists.application.usecase.LogInteractionUseCase;
 import org.terrevivante.tvjournalists.application.usecase.SearchJournalistListUseCase;
 import org.terrevivante.tvjournalists.application.usecase.UpdateJournalistUseCase;
@@ -49,6 +53,8 @@ public class JournalistController {
     private final GetJournalistProfileUseCase getJournalistProfileUseCase;
     private final SearchJournalistListUseCase searchJournalistListUseCase;
     private final LogInteractionUseCase logInteractionUseCase;
+    private final ListInteractionsUseCase listInteractionsUseCase;
+    private final GetCurrentUserUseCase getCurrentUserUseCase;
     private final JournalistMapper journalistMapper;
 
     public JournalistController(CreateJournalistUseCase createJournalistUseCase,
@@ -57,6 +63,8 @@ public class JournalistController {
                                 GetJournalistProfileUseCase getJournalistProfileUseCase,
                                 SearchJournalistListUseCase searchJournalistListUseCase,
                                 LogInteractionUseCase logInteractionUseCase,
+                                ListInteractionsUseCase listInteractionsUseCase,
+                                GetCurrentUserUseCase getCurrentUserUseCase,
                                 JournalistMapper journalistMapper) {
         this.createJournalistUseCase = createJournalistUseCase;
         this.updateJournalistUseCase = updateJournalistUseCase;
@@ -64,6 +72,8 @@ public class JournalistController {
         this.getJournalistProfileUseCase = getJournalistProfileUseCase;
         this.searchJournalistListUseCase = searchJournalistListUseCase;
         this.logInteractionUseCase = logInteractionUseCase;
+        this.listInteractionsUseCase = listInteractionsUseCase;
+        this.getCurrentUserUseCase = getCurrentUserUseCase;
         this.journalistMapper = journalistMapper;
     }
 
@@ -153,11 +163,21 @@ public class JournalistController {
             .toList();
     }
 
+    @GetMapping("/{id}/interactions")
+    public List<InteractionHistoryItemDTO> listInteractions(@PathVariable UUID id) {
+        return listInteractionsUseCase.listByJournalist(id).stream()
+            .map(journalistMapper::toHistoryItemDto)
+            .toList();
+    }
+
     @PostMapping("/{id}/interactions")
     public ResponseEntity<InteractionDTO> logInteraction(
             @PathVariable UUID id,
-            @RequestBody InteractionCreateDTO interactionCreateDTO) {
-        InteractionLog savedLog = logInteractionUseCase.log(journalistMapper.toCommand(id, interactionCreateDTO));
+            @RequestBody InteractionCreateDTO interactionCreateDTO,
+            Authentication authentication) {
+        UUID authorId = getCurrentUserUseCase.getCurrentUser(authentication.getName()).id();
+        InteractionLog savedLog = logInteractionUseCase.log(
+            journalistMapper.toCommand(id, interactionCreateDTO, authorId));
         return ResponseEntity.status(HttpStatus.CREATED).body(journalistMapper.toDto(savedLog));
     }
 }

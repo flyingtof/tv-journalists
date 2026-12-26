@@ -31,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class JournalistMapperTest {
 
+    private static final UUID AUTHOR_ID = UUID.randomUUID();
+
     private final JournalistMapper mapper = new  JournalistMapperImpl();
 
     // ── toProfileDto(Journalist) ─────────────────────────────────────────────
@@ -186,7 +188,7 @@ class JournalistMapperTest {
         dto.setDate(date);
         dto.setDescription("Interview follow-up");
 
-        LogInteractionCommand cmd = mapper.toCommand(journalistId, dto);
+        LogInteractionCommand cmd = mapper.toCommand(journalistId, dto, AUTHOR_ID);
 
         assertThat(cmd.journalistId()).isEqualTo(journalistId);
     }
@@ -202,7 +204,7 @@ class JournalistMapperTest {
         dto.setDate(date);
         dto.setDescription("Follow-up call");
 
-        LogInteractionCommand cmd = mapper.toCommand(journalistId, dto);
+        LogInteractionCommand cmd = mapper.toCommand(journalistId, dto, AUTHOR_ID);
 
         assertThat(cmd.activityId()).isEqualTo(activityId);
         assertThat(cmd.date()).isEqualTo(date);
@@ -210,20 +212,20 @@ class JournalistMapperTest {
     }
 
     @Test
-    void toCommand_logInteraction_createdByIsNull() {
+    void toCommand_logInteraction_setsAuthorFromParameter() {
         UUID journalistId = UUID.randomUUID();
         InteractionCreateDTO dto = new InteractionCreateDTO();
         dto.setDate(LocalDate.of(2024, 1, 1));
         dto.setDescription("Note");
 
-        LogInteractionCommand cmd = mapper.toCommand(journalistId, dto);
+        LogInteractionCommand cmd = mapper.toCommand(journalistId, dto, AUTHOR_ID);
 
-        assertThat(cmd.createdBy()).isNull();
+        assertThat(cmd.createdBy()).isEqualTo(AUTHOR_ID);
     }
 
     @Test
     void toCommand_logInteraction_withNullDto_returnsNull() {
-        assertThat(mapper.toCommand(UUID.randomUUID(), (InteractionCreateDTO) null)).isNull();
+        assertThat(mapper.toCommand(UUID.randomUUID(), (InteractionCreateDTO) null, AUTHOR_ID)).isNull();
     }
 
     // ── toCommand(JournalistCreateDTO) ────────────────────────────────────────

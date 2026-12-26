@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.terrevivante.tvjournalists.application.service.InteractionApplicationService;
+import org.terrevivante.tvjournalists.application.service.InteractionReadApplicationService;
 import org.terrevivante.tvjournalists.application.service.JournalistApplicationService;
 import org.terrevivante.tvjournalists.infrastructure.service.TransactionalJournalistService;
 import org.terrevivante.tvjournalists.application.service.JournalistReadApplicationService;
@@ -12,6 +13,7 @@ import org.terrevivante.tvjournalists.application.service.ReferenceDataApplicati
 import org.terrevivante.tvjournalists.application.service.ThemeApplicationService;
 import org.terrevivante.tvjournalists.application.service.UserApplicationService;
 import org.terrevivante.tvjournalists.application.validation.ApplicationValidator;
+import org.terrevivante.tvjournalists.application.port.InteractionReadRepository;
 import org.terrevivante.tvjournalists.application.port.JournalistReadRepository;
 import org.terrevivante.tvjournalists.domain.port.ActivityRepository;
 import org.terrevivante.tvjournalists.domain.port.ApplicationUserRepository;
@@ -59,6 +61,13 @@ public class ApplicationBeansConfig {
             activityRepository,
             applicationValidator
         );
+    }
+
+    @Bean
+    public InteractionReadApplicationService interactionReadApplicationService(
+            InteractionReadRepository interactionReadRepository,
+            JournalistRepository journalistRepository) {
+        return new InteractionReadApplicationService(interactionReadRepository, journalistRepository);
     }
 
     @Bean

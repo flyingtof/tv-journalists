@@ -5,6 +5,7 @@ import org.mapstruct.Mapping;
 import org.mapstruct.Named;
 import org.terrevivante.tvjournalists.api.dto.InteractionCreateDTO;
 import org.terrevivante.tvjournalists.api.dto.InteractionDTO;
+import org.terrevivante.tvjournalists.api.dto.InteractionHistoryItemDTO;
 import org.terrevivante.tvjournalists.api.dto.JournalistActivityUpsertDTO;
 import org.terrevivante.tvjournalists.api.dto.JournalistCreateDTO;
 import org.terrevivante.tvjournalists.api.dto.JournalistListItemDTO;
@@ -16,6 +17,7 @@ import org.terrevivante.tvjournalists.application.command.JournalistActivityUpse
 import org.terrevivante.tvjournalists.application.command.LogInteractionCommand;
 import org.terrevivante.tvjournalists.application.command.UpdateJournalistCommand;
 import org.terrevivante.tvjournalists.application.readmodel.ActivityView;
+import org.terrevivante.tvjournalists.application.readmodel.InteractionView;
 import org.terrevivante.tvjournalists.application.readmodel.JournalistListItemView;
 import org.terrevivante.tvjournalists.application.readmodel.JournalistProfileView;
 import org.terrevivante.tvjournalists.application.readmodel.ThemeView;
@@ -51,6 +53,8 @@ public interface JournalistMapper {
 
     InteractionDTO toDto(InteractionLog log);
 
+    InteractionHistoryItemDTO toHistoryItemDto(InteractionView interaction);
+
     CreateJournalistCommand toCommand(JournalistCreateDTO dto);
 
     JournalistActivityUpsertCommand toActivityCommand(JournalistActivityUpsertDTO dto);
@@ -67,17 +71,17 @@ public interface JournalistMapper {
     UpdateJournalistCommand mapToUpdateJournalistCommand(UUID id, JournalistCreateDTO dto);
 
     /** Null-guards {@code dto} before delegating to the generated multi-source method. */
-    default LogInteractionCommand toCommand(UUID journalistId, InteractionCreateDTO dto) {
+    default LogInteractionCommand toCommand(UUID journalistId, InteractionCreateDTO dto, UUID createdBy) {
         if (dto == null) return null;
-        return mapToLogInteractionCommand(journalistId, dto);
+        return mapToLogInteractionCommand(journalistId, dto, createdBy);
     }
 
     @Mapping(source = "journalistId", target = "journalistId")
     @Mapping(source = "dto.activityId", target = "activityId")
     @Mapping(source = "dto.date", target = "date")
     @Mapping(source = "dto.description", target = "description")
-    @Mapping(target = "createdBy", ignore = true)
-    LogInteractionCommand mapToLogInteractionCommand(UUID journalistId, InteractionCreateDTO dto);
+    @Mapping(source = "createdBy", target = "createdBy")
+    LogInteractionCommand mapToLogInteractionCommand(UUID journalistId, InteractionCreateDTO dto, UUID createdBy);
 
     @Named("themesToOrderedSet")
     default Set<ThemeDTO> themesToOrderedSet(List<Theme> themes) {
