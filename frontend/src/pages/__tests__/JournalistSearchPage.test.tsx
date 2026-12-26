@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, fetchWithAuth } from '../../api/apiClient';
@@ -128,5 +128,67 @@ describe('JournalistSearchPage', () => {
       expect(screen.getByRole('button', { name: 'Suivant' })).toBeInTheDocument();
     });
   });
-});
 
+  describe('when searches overlap', () => {
+    // Each search stays pending until the test answers it.
+    const mockPendingSearches = () => {
+      const searches: { params: URLSearchParams; respond: (totalElements: number) => Promise<void> }[] = [];
+      vi.mocked(fetchWithAuth).mockImplementation((url: string) => {
+        if (url === '/api/v1/media' || url === '/api/v1/themes') {
+          return Promise.resolve(jsonResponse([]));
+        }
+        return new Promise<Response>((resolve) => {
+          searches.push({
+            params: new URLSearchParams(url.split('?')[1]),
+            respond: (totalElements) =>
+              act(async () => resolve(jsonResponse({ ...emptyPage, last: false, totalElements }))),
+          });
+        });
+      });
+      return searches;
+    };
+
+    const typeName = (value: string) =>
+      fireEvent.change(screen.getByLabelText('Nom'), { target: { value } });
+
+    it('searches for text typed while a previous search is still pending', async () => {
+      const searches = mockPendingSearches();
+      renderSearchPage();
+      await waitFor(() => expect(searches).toHaveLength(1));
+
+      typeName('ab');
+
+      await waitFor(() => expect(searches.at(-1)?.params.get('name')).toBe('ab'));
+      expect(screen.getByLabelText('Nom')).toHaveValue('ab');
+    });
+
+    it('ignores a response that arrives after a newer search', async () => {
+      const searches = mockPendingSearches();
+      renderSearchPage();
+      await waitFor(() => expect(searches).toHaveLength(1));
+      await searches[0].respond(100);
+      typeName('a');
+      await waitFor(() => expect(searches).toHaveLength(2));
+      typeName('ab');
+      await waitFor(() => expect(searches.at(-1)?.params.get('name')).toBe('ab'));
+
+      await searches.at(-1)!.respond(2);
+      await searches[1].respond(50);
+
+      expect(screen.getByText('1-2 sur 2')).toBeInTheDocument();
+    });
+
+    it('sends a single request when the form is submitted right after typing', async () => {
+      const searches = mockPendingSearches();
+      renderSearchPage();
+      await waitFor(() => expect(searches).toHaveLength(1));
+      await searches[0].respond(100);
+
+      typeName('a');
+      fireEvent.click(screen.getByRole('button', { name: 'Rechercher' }));
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
+
+      expect(searches.map(({ params }) => params.get('name'))).toEqual([null, 'a']);
+    });
+  });
+});
