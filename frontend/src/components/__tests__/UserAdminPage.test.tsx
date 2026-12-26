@@ -902,5 +902,39 @@ describe('UserAdminPage', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Mot de passe réinitialisé.');
   });
-});
 
+  it('lets an admin grant the journalist manager role to an existing user', async () => {
+    const existingUser: UserSummary = {
+      id: '2',
+      username: 'jeanne',
+      firstName: 'Jeanne',
+      lastName: 'Martin',
+      enabled: true,
+      roles: ['USER'],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([existingUser]));
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+
+    renderWithI18n(<UserAdminPage />);
+    await user.click(await screen.findByRole('button', { name: 'Modifier jeanne' }));
+    const editPanel = within(screen.getByRole('region', { name: 'Modifier l’utilisateur' }));
+    await user.click(editPanel.getByLabelText('Gestionnaire des journalistes'));
+    await user.click(editPanel.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/users/2',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({
+            firstName: 'Jeanne',
+            lastName: 'Martin',
+            roles: ['USER', 'JOURNALIST_MANAGER'],
+            enabled: true,
+          }),
+        }),
+      );
+    });
+  });
+});

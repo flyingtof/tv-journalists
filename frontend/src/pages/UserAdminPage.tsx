@@ -51,6 +51,7 @@ export const UserAdminPage = () => {
   const roleOptions: Array<{ value: UserRole; label: string }> = [
     { value: 'USER', label: t('userAdmin.roleUser') },
     { value: 'THEME_MANAGER', label: t('userAdmin.roleThemeManager') },
+    { value: 'JOURNALIST_MANAGER', label: t('userAdmin.roleJournalistManager') },
     { value: 'ADMIN', label: t('userAdmin.roleAdmin') },
   ];
   

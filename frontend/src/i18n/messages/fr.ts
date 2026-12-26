@@ -138,6 +138,7 @@ export const frMessages: Messages = {
   'userAdmin.rolesLegend': 'Rôles',
   'userAdmin.roleUser': 'Utilisateur standard',
   'userAdmin.roleThemeManager': 'Gestionnaire des thèmes',
+  'userAdmin.roleJournalistManager': 'Gestionnaire des journalistes',
   'userAdmin.roleAdmin': 'Administrateur',
   'userAdmin.enabledLabel': 'Compte actif',
   "userAdmin.createButton": "Créer l’utilisateur",
