@@ -33,6 +33,8 @@ export const frMessages: Messages = {
   'login.logoutSuccess': 'Vous avez été déconnecté avec succès.',
   
   // Journalist search page
+  'autocomplete.suggestions': 'Suggestions',
+
   'journalistSearch.title': 'Recherche de journalistes',
   'journalistSearch.nameLabel': 'Nom',
   'journalistSearch.namePlaceholder': 'ex : Jean Dupont',
