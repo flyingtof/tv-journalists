@@ -90,6 +90,7 @@ export const frMessages: Messages = {
   'journalistEditor.removeActivity': 'Supprimer l’activité',
   'journalistEditor.activityTitle': 'Activité {index}',
   'journalistForm.activityMedia': 'Média {index}',
+  'journalistForm.mediaRequired': 'Sélectionnez un média dans la liste.',
   'journalistForm.activityRole': 'Rôle {index}',
   'journalistForm.activityEmail': 'Email spécifique {index}',
   'journalistForm.activityPhone': 'Téléphone spécifique {index}',

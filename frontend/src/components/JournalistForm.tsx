@@ -39,6 +39,11 @@ const buildMediaDrafts = (data: JournalistWrite, mediaOptions: LookupOption[]) =
 const isBlankActivity = (activity: JournalistActivityWrite) =>
   !activity.mediaId && !activity.specificEmail && !activity.specificPhone && activity.themeIds.length === 0;
 
+const normalizeMediaName = (name: string) => name.trim().toLocaleLowerCase('fr');
+
+const findMediaIdByName = (mediaOptions: LookupOption[], name: string) =>
+  mediaOptions.find((media) => normalizeMediaName(media.name) === normalizeMediaName(name))?.id ?? '';
+
 export const JournalistForm: React.FC<Props> = ({
   onSubmit,
   initialData,
@@ -55,12 +60,26 @@ export const JournalistForm: React.FC<Props> = ({
     buildMediaDrafts(normalizeInitialData(initialData), resolvedMediaOptions),
   );
 
+  const [showMediaErrors, setShowMediaErrors] = useState(false);
+
   const visibleActivities = useMemo(() => {
     return formData.activities.length > 0 ? formData.activities : [createActivityDraft()];
   }, [formData.activities]);
 
+  // A saved activity or one with any input needs a media: a blank one would be dropped on submit.
+  const isMediaMissing = (activity: JournalistActivityWrite, index: number) =>
+    !activity.mediaId && Boolean(activity.id || mediaDrafts[index]?.trim() || !isBlankActivity(activity));
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const firstInvalidIndex = formData.activities.findIndex(isMediaMissing);
+    if (firstInvalidIndex !== -1) {
+      setShowMediaErrors(true);
+      document.getElementById(`media-${firstInvalidIndex}`)?.focus();
+      return;
+    }
+
+    setShowMediaErrors(false);
     onSubmit({
       ...formData,
       activities: formData.activities.filter((activity) => !isBlankActivity(activity)),
@@ -238,6 +257,10 @@ export const JournalistForm: React.FC<Props> = ({
                     value={mediaDrafts[index] ?? resolvedMediaOptions.find((m) => m.id === activity.mediaId)?.name ?? ''}
                     onChange={(event) => {
                       const value = event.target.value;
+                      updateActivity(index, (current) => ({
+                        ...current,
+                        mediaId: findMediaIdByName(resolvedMediaOptions, value),
+                      }));
                       setMediaDrafts((prev) => {
                         const next = [...prev];
                         // Ensure array has enough space
@@ -268,6 +291,11 @@ export const JournalistForm: React.FC<Props> = ({
                     }}
                     placeholder={t('journalistSearch.mediaPlaceholder')}
                   />
+                  {showMediaErrors && isMediaMissing(activity, index) && (
+                    <p role="alert" className="journalist-form-field-error">
+                      {t('journalistForm.mediaRequired')}
+                    </p>
+                  )}
                 </div>
 
                 <div className="journalist-form-field">
