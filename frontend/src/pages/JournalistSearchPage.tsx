@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { JournalistListItem, Page } from '../types';
 import { JournalistList } from '../components/JournalistList';
@@ -7,15 +7,18 @@ import { ApiError, fetchWithAuth, UnauthorizedError } from '../api/apiClient';
 import { useI18n } from '../i18n/useI18n';
 import '../styles/Search.css';
 
-interface SearchFilters {
-  name: string;
-  media: string[];
-  themes: string[];
-}
-
 interface SortState {
   sortBy: string;
   direction: 'asc' | 'desc';
+}
+
+interface SearchQuery {
+  name: string;
+  media: string[];
+  themes: string[];
+  page: number;
+  pageSize: number;
+  sort: SortState;
 }
 
 interface NamedOption {
@@ -42,21 +45,29 @@ const parsePositiveInt = (value: string | null, fallback: number) => {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 };
 
-const areStringArraysEqual = (left: string[], right: string[]) =>
-  left.length === right.length && left.every((value, index) => value === right[index]);
+const parseQuery = (search: string): SearchQuery => {
+  const params = new URLSearchParams(search);
+  const [sortBy, direction] = (params.get('sort') ?? '').split(',');
+  return {
+    name: params.get('name') ?? '',
+    media: params.getAll('media'),
+    themes: params.getAll('themes'),
+    page: parseNonNegativeInt(params.get('page'), 0),
+    pageSize: parsePositiveInt(params.get('size'), DEFAULT_PAGE_SIZE),
+    sort: {
+      sortBy: sortBy || DEFAULT_SORT.sortBy,
+      direction: direction === 'desc' ? 'desc' : 'asc',
+    },
+  };
+};
 
-const areFiltersEqual = (left: SearchFilters, right: SearchFilters) =>
-  left.name === right.name &&
-  areStringArraysEqual(left.media, right.media) &&
-  areStringArraysEqual(left.themes, right.themes);
-
-const buildParams = (searchFilters: SearchFilters, page: number, pageSize: number, sort: SortState) => {
+const buildParams = ({ name, media, themes, page, pageSize, sort }: SearchQuery) => {
   const params = new URLSearchParams();
-  if (searchFilters.name) {
-    params.append('name', searchFilters.name);
+  if (name) {
+    params.append('name', name);
   }
-  searchFilters.media.forEach((media) => params.append('media', media));
-  searchFilters.themes.forEach((theme) => params.append('themes', theme));
+  media.forEach((item) => params.append('media', item));
+  themes.forEach((theme) => params.append('themes', theme));
   params.append('page', String(page));
   params.append('size', String(pageSize));
   params.append('sort', `${sort.sortBy},${sort.direction}`);
@@ -66,27 +77,22 @@ const buildParams = (searchFilters: SearchFilters, page: number, pageSize: numbe
 export const JournalistSearchPage: React.FC = () => {
   const { t } = useI18n();
   const [journalists, setJournalists] = useState<Page<JournalistListItem> | null>(null);
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
-  const [filters, setFilters] = useState<SearchFilters>({
-    name: '',
-    media: [],
-    themes: [],
-  });
   const [mediaList, setMediaList] = useState<string[]>([]);
   const [themeList, setThemeList] = useState<string[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const urlDebounceRef = useRef<number | null>(null);
-  const restoringRef = useRef(false);
-  const latestFiltersRef = useRef(filters);
-  const skipFirstRef = useRef(true);
 
-  useEffect(() => {
-    latestFiltersRef.current = filters;
-  }, [filters]);
+  // The URL is the single source of truth for the search. Only the name being typed is
+  // kept aside, until it has been written to the URL.
+  const query = useMemo(() => parseQuery(location.search), [location.search]);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const name = nameDraft ?? query.name;
+
+  if (nameDraft !== null && nameDraft === query.name) {
+    setNameDraft(null);
+  }
 
   const fetchSuggestions = useCallback(
     async (path: string, setter: React.Dispatch<React.SetStateAction<string[]>>, errorMessage: string) => {
@@ -108,184 +114,90 @@ export const JournalistSearchPage: React.FC = () => {
     void fetchSuggestions('/api/v1/themes', setThemeList, 'Failed to fetch themes list:');
   }, [fetchSuggestions]);
 
-  const doSearch = useCallback(async (searchFilters: SearchFilters, nextPage: number, nextPageSize: number, nextSort: SortState) => {
-    const params = buildParams(searchFilters, nextPage, nextPageSize, nextSort);
+  useEffect(() => {
+    let isStale = false;
 
-    try {
-      const response = await fetchWithAuth(`/api/v1/journalists?${params.toString()}`);
-      const data = (await response.json()) as Page<JournalistListItem>;
-      setJournalists(data);
-      setSearchError(null);
-    } catch (error) {
-      if (!(error instanceof UnauthorizedError)) {
-        console.error('Failed to fetch journalists:', error);
-        if (error instanceof ApiError) {
-          setSearchError(error.message);
-        } else {
-          setSearchError(t('journalistSearch.loadError'));
+    const search = async () => {
+      try {
+        const response = await fetchWithAuth(`/api/v1/journalists?${buildParams(query).toString()}`);
+        const data = (await response.json()) as Page<JournalistListItem>;
+        if (!isStale) {
+          setJournalists(data);
+          setSearchError(null);
         }
-      }
-    }
-  }, [t]);
-
-  const updateUrl = useCallback(
-    (searchFilters: SearchFilters, nextPage: number, nextPageSize: number, nextSort: SortState, replace = true) => {
-      const params = buildParams(searchFilters, nextPage, nextPageSize, nextSort);
-      const search = params.toString();
-      const target = search ? `?${search}` : '';
-
-      if (restoringRef.current || target === location.search) {
-        return;
-      }
-
-      if (urlDebounceRef.current) {
-        window.clearTimeout(urlDebounceRef.current);
-      }
-
-      urlDebounceRef.current = window.setTimeout(() => {
-        if (target === location.search) {
+      } catch (error) {
+        if (isStale || error instanceof UnauthorizedError) {
           return;
         }
-
-        navigate(target, { replace });
-        urlDebounceRef.current = null;
-      }, DEBOUNCE_MS);
-    },
-    [location.search, navigate],
-  );
-
-  const updateFilters = useCallback(
-    (updater: (current: SearchFilters) => SearchFilters) => {
-      const current = latestFiltersRef.current;
-      const next = updater(current);
-      if (next === current) {
-        return;
+        console.error('Failed to fetch journalists:', error);
+        setSearchError(error instanceof ApiError ? error.message : t('journalistSearch.loadError'));
       }
+    };
 
-      latestFiltersRef.current = next;
-      setFilters(next);
-      setPage(0);
-      updateUrl(next, 0, pageSize, sort, false);
+    void search();
+
+    return () => {
+      isStale = true;
+    };
+  }, [query, retryCount, t]);
+
+  const updateQuery = useCallback(
+    (changes: Partial<SearchQuery>, options: { replace: boolean }) => {
+      const next = { ...query, name, ...changes };
+      if (next.name !== query.name) {
+        next.page = 0;
+      }
+      navigate(`?${buildParams(next).toString()}`, options);
     },
-    [pageSize, sort, updateUrl],
+    [name, navigate, query],
   );
-
-  const handleSearch = useCallback(() => {
-    setPage(0);
-    updateUrl(filters, 0, pageSize, sort, false);
-    void doSearch(filters, 0, pageSize, sort);
-  }, [doSearch, filters, pageSize, sort, updateUrl]);
-
-  const handleSort = (newSortBy: string) => {
-    setSort((currentSort) => ({
-      sortBy: newSortBy,
-      direction: currentSort.sortBy === newSortBy && currentSort.direction === 'asc' ? 'desc' : 'asc',
-    }));
-  };
 
   useEffect(() => {
-    if (skipFirstRef.current) {
-      skipFirstRef.current = false;
+    if (nameDraft === null) {
       return;
     }
 
-    updateUrl(latestFiltersRef.current, page, pageSize, sort, true);
-  }, [page, pageSize, sort, updateUrl]);
+    const timeoutId = window.setTimeout(() => updateQuery({}, { replace: false }), DEBOUNCE_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [nameDraft, updateQuery]);
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const runSearchFromLocation = async () => {
-      const params = new URLSearchParams(location.search.replace(/^\?/, ''));
-      const name = params.get('name') || '';
-      const media = params.getAll('media');
-      const themes = params.getAll('themes');
-      const nextPage = parseNonNegativeInt(params.get('page'), 0);
-      const nextPageSize = parsePositiveInt(params.get('size'), DEFAULT_PAGE_SIZE);
-      const sortParam = params.get('sort') || `${DEFAULT_SORT.sortBy},${DEFAULT_SORT.direction}`;
-      const [sortBy, direction] = sortParam.split(',');
-      const nextSort: SortState = {
-        sortBy: sortBy || DEFAULT_SORT.sortBy,
-        direction: direction === 'desc' ? 'desc' : 'asc',
-      };
-      const nextFilters: SearchFilters = { name, media, themes };
-
-      restoringRef.current = true;
-
-      if (isMounted) {
-        setFilters((current) => (areFiltersEqual(current, nextFilters) ? current : nextFilters));
-        setPage((current) => (current === nextPage ? current : nextPage));
-        setPageSize((current) => (current === nextPageSize ? current : nextPageSize));
-        setSort((current) =>
-          current.sortBy === nextSort.sortBy && current.direction === nextSort.direction ? current : nextSort,
-        );
-      }
-
-      await doSearch(nextFilters, nextPage, nextPageSize, nextSort);
-      restoringRef.current = false;
-    };
-
-    void runSearchFromLocation();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [doSearch, location.search]);
-
-  useEffect(() => {
-    return () => {
-      if (urlDebounceRef.current) {
-        window.clearTimeout(urlDebounceRef.current);
-        urlDebounceRef.current = null;
-      }
-    };
-  }, []);
-
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    updateFilters((current) => ({ ...current, name: event.target.value }));
+  const handleSearch = () => {
+    if (name === query.name && query.page === 0) {
+      setRetryCount((count) => count + 1);
+    } else {
+      updateQuery({ page: 0 }, { replace: false });
+    }
   };
+
+  const handleSort = (sortBy: string) => {
+    const direction = query.sort.sortBy === sortBy && query.sort.direction === 'asc' ? 'desc' : 'asc';
+    updateQuery({ sort: { sortBy, direction } }, { replace: true });
+  };
+
+  const goToPage = (page: number) => updateQuery({ page }, { replace: true });
 
   const addTheme = (theme: string) => {
-    if (!theme) {
-      return;
+    if (theme && !query.themes.includes(theme)) {
+      updateQuery({ themes: [...query.themes, theme], page: 0 }, { replace: false });
     }
-
-    updateFilters((current) =>
-      current.themes.includes(theme)
-        ? current
-        : { ...current, themes: [...current.themes, theme] },
-    );
   };
 
   const removeTheme = (theme: string) => {
-    updateFilters((current) => ({
-      ...current,
-      themes: current.themes.filter((existingTheme) => existingTheme !== theme),
-    }));
+    updateQuery({ themes: query.themes.filter((existing) => existing !== theme), page: 0 }, { replace: false });
   };
 
   const addMedia = (media: string) => {
-    if (!media) {
-      return;
+    if (media && !query.media.includes(media)) {
+      updateQuery({ media: [...query.media, media], page: 0 }, { replace: false });
     }
-
-    updateFilters((current) =>
-      current.media.includes(media)
-        ? current
-        : { ...current, media: [...current.media, media] },
-    );
   };
 
   const removeMedia = (media: string) => {
-    updateFilters((current) => ({
-      ...current,
-      media: current.media.filter((existingMedia) => existingMedia !== media),
-    }));
+    updateQuery({ media: query.media.filter((existing) => existing !== media), page: 0 }, { replace: false });
   };
 
   const handlePageSizeChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setPageSize(Number(event.target.value));
-    setPage(0);
+    updateQuery({ pageSize: Number(event.target.value), page: 0 }, { replace: true });
   };
 
   return (
@@ -301,8 +213,8 @@ export const JournalistSearchPage: React.FC = () => {
               id="name"
               name="name"
               placeholder={t('journalistSearch.namePlaceholder')}
-              value={filters.name}
-              onChange={handleChange}
+              value={name}
+              onChange={(event) => setNameDraft(event.target.value)}
               className="field-input"
             />
           </div>
@@ -319,7 +231,7 @@ export const JournalistSearchPage: React.FC = () => {
                 />
               </div>
               <div className="tags-container">
-                {filters.media.map((media) => (
+                {query.media.map((media) => (
                   <div key={media} className="tag">
                     <span>{media}</span>
                     <button type="button" onClick={() => removeMedia(media)} className="tag-remove" aria-label="Remove media">&times;</button>
@@ -341,7 +253,7 @@ export const JournalistSearchPage: React.FC = () => {
                 />
               </div>
               <div className="tags-container">
-                {filters.themes.map((theme) => (
+                {query.themes.map((theme) => (
                   <div key={theme} className="tag">
                     <span>{theme}</span>
                     <button type="button" onClick={() => removeTheme(theme)} className="tag-remove" aria-label={`Remove ${theme}`}>&times;</button>
@@ -366,7 +278,7 @@ export const JournalistSearchPage: React.FC = () => {
         <div className="pagination-sticky">
           <div className="pagination-controls">
             <button
-              onClick={() => setPage(0)}
+              onClick={() => goToPage(0)}
               disabled={journalists.first}
               className="pagination-button"
               aria-label={t('journalistSearch.pagination.first')}
@@ -374,7 +286,7 @@ export const JournalistSearchPage: React.FC = () => {
               &laquo;
             </button>
             <button
-              onClick={() => setPage((currentPage) => currentPage - 1)}
+              onClick={() => goToPage(query.page - 1)}
               disabled={journalists.first}
               className="pagination-button"
               aria-label={t('journalistSearch.pagination.previous')}
@@ -393,7 +305,7 @@ export const JournalistSearchPage: React.FC = () => {
               })()}
             </span>
             <button
-              onClick={() => setPage((currentPage) => currentPage + 1)}
+              onClick={() => goToPage(query.page + 1)}
               disabled={journalists.last}
               className="pagination-button"
               aria-label={t('journalistSearch.pagination.next')}
@@ -401,14 +313,14 @@ export const JournalistSearchPage: React.FC = () => {
               &rsaquo;
             </button>
             <button
-              onClick={() => setPage(journalists.totalPages - 1)}
+              onClick={() => goToPage(journalists.totalPages - 1)}
               disabled={journalists.last}
               className="pagination-button"
               aria-label={t('journalistSearch.pagination.last')}
             >
               &raquo;
             </button>
-            <select value={pageSize} onChange={handlePageSizeChange} className="pagination-select">
+            <select value={query.pageSize} onChange={handlePageSizeChange} className="pagination-select">
               <option value={5}>5</option>
               <option value={10}>10</option>
               <option value={20}>20</option>
@@ -421,7 +333,7 @@ export const JournalistSearchPage: React.FC = () => {
       <JournalistList
         journalists={journalists ? journalists.content : []}
         onSort={handleSort}
-        sort={sort}
+        sort={query.sort}
       />
     </div>
   );
