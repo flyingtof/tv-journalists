@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.terrevivante.tvjournalists.application.command.CreateJournalistCommand;
 import org.terrevivante.tvjournalists.application.command.JournalistActivityUpsertCommand;
 import org.terrevivante.tvjournalists.application.command.UpdateJournalistCommand;
+import org.terrevivante.tvjournalists.application.exception.ActivityHasInteractionsException;
 import org.terrevivante.tvjournalists.application.exception.JournalistNotFoundException;
 import org.terrevivante.tvjournalists.application.validation.ApplicationValidator;
 import org.terrevivante.tvjournalists.domain.model.Journalist;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -273,6 +275,20 @@ class JournalistApplicationServiceTest {
     private static Journalist existingJournalist(UUID journalistId) {
         return new Journalist(journalistId, "Alice", "Martin", null, null,
             OffsetDateTime.now(), OffsetDateTime.now(), List.of());
+    }
+
+    @Test
+    void update_rejectsRemovalOfActivityWithInteractionsWithoutSaving() {
+        UUID journalistId = UUID.randomUUID();
+        when(journalistRepository.findById(journalistId)).thenReturn(Optional.of(new Journalist(
+            journalistId, "Alice", "Green", null, null, OffsetDateTime.now(), OffsetDateTime.now(), List.of())));
+        when(interactionLogRepository.existsLinkedToActivityNotIn(journalistId, List.of())).thenReturn(true);
+        UpdateJournalistCommand command =
+            new UpdateJournalistCommand(journalistId, "Alice", "Green", null, null, List.of());
+
+        assertThatThrownBy(() -> service.update(command))
+            .isInstanceOf(ActivityHasInteractionsException.class);
+        verify(journalistRepository, never()).save(any());
     }
 
     private UpdateJournalistCommand updateCommand(UUID journalistId) {

@@ -7,6 +7,7 @@ import org.terrevivante.tvjournalists.domain.port.InteractionLogRepository;
 import org.terrevivante.tvjournalists.infrastructure.persistence.mapper.PersistenceJournalistMapper;
 import org.terrevivante.tvjournalists.infrastructure.persistence.springdata.SpringDataInteractionLogRepository;
 
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -31,5 +32,11 @@ public class InteractionLogRepositoryAdapter implements InteractionLogRepository
     @Override
     public void deleteByJournalistId(UUID journalistId) {
         repo.deleteByJournalistId(journalistId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsLinkedToActivityNotIn(UUID journalistId, List<UUID> activityIds) {
+        return repo.existsLinkedToActivityNotIn(journalistId, activityIds);
     }
 }

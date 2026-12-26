@@ -2,6 +2,7 @@ package org.terrevivante.tvjournalists.api;
 
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.terrevivante.tvjournalists.AbstractIntegrationTest;
+import org.terrevivante.tvjournalists.infrastructure.persistence.entity.InteractionLogEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -280,5 +281,88 @@ class JournalistControllerIT extends AbstractIntegrationTest {
             .andExpect(jsonPath("$.activities[0].mediaName").value("Green Press"))
             .andExpect(jsonPath("$.activities[0].specificEmail").doesNotExist())
             .andExpect(jsonPath("$.activities[0].specificPhone").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(roles = "JOURNALIST_MANAGER")
+    void shouldReturn409WhenUpdateRemovesActivityWithInteractions() throws Exception {
+        JournalistFixtures fixtures = new JournalistFixtures(entityManager);
+        var media = fixtures.persistMedia("Green Press");
+        var journalist = fixtures.persistJournalistWithActivity("John", "Doe", media);
+        UUID activityId = journalist.getActivities().getFirst().getId();
+        persistInteraction(journalist.getId(), activityId);
+
+        mockMvc.perform(put("/api/v1/journalists/" + journalist.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"firstName": "Jane", "lastName": "Doe", "activities": []}
+                    """))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.status").value(409))
+            .andExpect(jsonPath("$.code").value("ACTIVITY_HAS_INTERACTIONS"))
+            .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    @WithMockUser(roles = "JOURNALIST_MANAGER")
+    void shouldReturn409WhenUpdateReplacesActivityWithInteractions() throws Exception {
+        JournalistFixtures fixtures = new JournalistFixtures(entityManager);
+        var media = fixtures.persistMedia("Green Press");
+        var otherMedia = fixtures.persistMedia("Other Press");
+        var journalist = fixtures.persistJournalistWithActivity("John", "Doe", media);
+        persistInteraction(journalist.getId(), journalist.getActivities().getFirst().getId());
+
+        mockMvc.perform(put("/api/v1/journalists/" + journalist.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"firstName": "John", "lastName": "Doe", "activities": [{"mediaId": "%s"}]}
+                    """.formatted(otherMedia.getId())))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    @WithMockUser(roles = "JOURNALIST_MANAGER")
+    void shouldUpdateJournalistWhenActivityWithInteractionsIsKept() throws Exception {
+        JournalistFixtures fixtures = new JournalistFixtures(entityManager);
+        var media = fixtures.persistMedia("Green Press");
+        var journalist = fixtures.persistJournalistWithActivity("John", "Doe", media);
+        UUID activityId = journalist.getActivities().getFirst().getId();
+        persistInteraction(journalist.getId(), activityId);
+
+        mockMvc.perform(put("/api/v1/journalists/" + journalist.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"firstName": "Jane", "lastName": "Doe", "activities": [{"id": "%s", "mediaId": "%s"}]}
+                    """.formatted(activityId, media.getId())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.firstName").value("Jane"));
+    }
+
+    @Test
+    @WithMockUser(roles = "JOURNALIST_MANAGER")
+    void shouldRemoveActivityWhenInteractionsAreNotLinkedToIt() throws Exception {
+        JournalistFixtures fixtures = new JournalistFixtures(entityManager);
+        var media = fixtures.persistMedia("Green Press");
+        var journalist = fixtures.persistJournalistWithActivity("John", "Doe", media);
+        persistInteraction(journalist.getId(), null);
+
+        mockMvc.perform(put("/api/v1/journalists/" + journalist.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"firstName": "John", "lastName": "Doe", "activities": []}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.activities").isEmpty());
+    }
+
+    private void persistInteraction(UUID journalistId, UUID activityId) {
+        InteractionLogEntity interaction = new InteractionLogEntity();
+        interaction.setJournalistId(journalistId);
+        interaction.setActivityId(activityId);
+        interaction.setDate(LocalDate.now());
+        interaction.setDescription("Test interaction");
+        entityManager.persist(interaction);
+        entityManager.flush();
+        entityManager.clear();
     }
 }

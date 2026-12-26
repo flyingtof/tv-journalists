@@ -3,6 +3,7 @@ package org.terrevivante.tvjournalists.application.service;
 import org.terrevivante.tvjournalists.application.command.CreateJournalistCommand;
 import org.terrevivante.tvjournalists.application.command.JournalistActivityUpsertCommand;
 import org.terrevivante.tvjournalists.application.command.UpdateJournalistCommand;
+import org.terrevivante.tvjournalists.application.exception.ActivityHasInteractionsException;
 import org.terrevivante.tvjournalists.application.exception.JournalistNotFoundException;
 import org.terrevivante.tvjournalists.application.exception.MediaNotFoundException;
 import org.terrevivante.tvjournalists.application.exception.ThemeNotFoundException;
@@ -26,6 +27,7 @@ import org.terrevivante.tvjournalists.domain.query.PageResult;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -73,6 +75,7 @@ public class JournalistApplicationService
     public Journalist update(UpdateJournalistCommand command) {
         applicationValidator.validate(command);
         Journalist existing = getById(command.id());
+        ensureRemovedActivitiesHaveNoInteractions(command);
         Journalist updated = new Journalist(
             existing.id(),
             command.firstName().trim(),
@@ -104,6 +107,16 @@ public class JournalistApplicationService
     @Override
     public PageResult<Journalist> search(JournalistSearchCriteria criteria, PageRequest pageRequest) {
         return journalistRepository.search(criteria, pageRequest);
+    }
+
+    private void ensureRemovedActivitiesHaveNoInteractions(UpdateJournalistCommand command) {
+        List<UUID> keptActivityIds = command.activities().stream()
+            .map(JournalistActivityUpsertCommand::id)
+            .filter(Objects::nonNull)
+            .toList();
+        if (interactionLogRepository.existsLinkedToActivityNotIn(command.id(), keptActivityIds)) {
+            throw new ActivityHasInteractionsException(command.id());
+        }
     }
 
     private List<Activity> resolveActivities(UUID journalistId, List<JournalistActivityUpsertCommand> activities) {
